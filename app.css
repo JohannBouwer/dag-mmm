@@ -1,0 +1,25 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap");
+
+:root, .dark, .marimo {
+  --marimo-text-font: "IBM Plex Sans", sans-serif;
+  --marimo-heading-font: "IBM Plex Sans", sans-serif;
+  --background: #1f2226;
+  --foreground: #e6e8eb;
+  --primary: #38bdf8;
+  --primary-foreground: #15181b;
+  --border: #434a52;
+}
+body, #App, .marimo { background: #1f2226; color: #e6e8eb; }
+.problems { border-left: 4px solid #f5b041; background: #2a2e33; padding: 12px 18px; }
+.problems strong { color: #f5b041; }
+.problems ul { margin: 6px 0 0; padding-left: 20px; list-style: disc; }
+.ready { border-left: 4px solid #38bdf8; background: #2a2e33; padding: 12px 18px; }
+.ready strong { color: #38bdf8; }
+.codehilite, .codehilite pre, .codehilite span { color: #e6e8eb !important; }
+.codehilite .k, .codehilite .kn, .codehilite .kc, .codehilite .kd { color: #38bdf8 !important; }
+.codehilite .s1, .codehilite .s2, .codehilite .mi, .codehilite .mf { color: #f5b041 !important; }
+a.download {
+  display: inline-block; padding: 8px 18px; border-radius: 6px; font-weight: 600;
+  background: #38bdf8; color: #15181b !important; text-decoration: none !important;
+}
+a.download:hover { background: #7dd3fc; }

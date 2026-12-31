@@ -1,0 +1,11 @@
+[project]
+name = "dag-mmm"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "marimo>=0.26.1",
+    "networkx>=3.7",
+    "nutpie>=0.16.11",
+    "pymc-marketing==1.6.1",
+    "pynodewidget==0.2.3",
+]
