@@ -9,7 +9,7 @@
 import marimo
 
 __generated_with = "0.26.1"
-app = marimo.App(width="medium", app_title="DAG to MMM", css_file="app.css")
+app = marimo.App(width="medium", app_title="DAG to MMM", css_file="app.css", html_head_file="loading.html")
 
 
 @app.cell

@@ -1,0 +1,37 @@
+<style>
+  #dag-loading {
+    position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center;
+    gap: 10px; padding: 24px; text-align: center; background: #1f2226; color: #e6e8eb;
+    font-family: "IBM Plex Sans", sans-serif; animation: dag-appear .2s .5s backwards;
+  }
+  #dag-loading strong { font-size: 1.5rem; font-weight: 600; }
+  #dag-loading p { margin: 0; max-width: 30rem; color: #aab4be; line-height: 1.5; }
+  #dag-loading a { color: #38bdf8; }
+  #dag-loading .bar { width: 220px; height: 4px; margin-top: 10px; border-radius: 2px; overflow: hidden; background: #343a40; }
+  #dag-loading .bar::after {
+    content: ""; display: block; width: 40%; height: 100%; border-radius: 2px;
+    background: #38bdf8; animation: dag-slide 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes dag-appear { from { opacity: 0; } }
+  @keyframes dag-slide { to { transform: translateX(150%); } }
+  @media (prefers-reduced-motion: reduce) { #dag-loading .bar::after { animation-duration: 6s; } }
+</style>
+<script>
+  (() => {
+    const box = document.createElement("div");
+    box.id = "dag-loading";
+    box.setAttribute("role", "status");
+    box.innerHTML = `<strong>Loading the DAG editor</strong>
+      <p>This can take up to a minute, because the app runs entirely in your browser.</p>
+      <div class="bar"></div>`;
+    document.documentElement.append(box);
+    const slow = setTimeout(() => {
+      box.querySelector("p").innerHTML = 'This is taking longer than usual. You can keep waiting, or <a href="">reload the page</a>.';
+    }, 90000);
+    const timer = setInterval(() => {
+      const ready = [...document.querySelectorAll("marimo-anywidget")]
+        .some((e) => e.shadowRoot?.querySelector(".react-flow__node"));
+      if (ready) { clearInterval(timer); clearTimeout(slow); box.remove(); }
+    }, 200);
+  })();
+</script>
