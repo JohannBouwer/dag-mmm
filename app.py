@@ -51,6 +51,8 @@ def _():
 @app.cell
 def _(mo):
     mo.md("""
+    <a class="back" href="https://johannbouwer.github.io/" target="_self">← Johann Bouwer</a>
+
     # Draw your marketing DAG
 
     Add boxes from the left and name each one after its column in your data.

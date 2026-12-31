@@ -19,8 +19,10 @@ body, #App, .marimo { background: #1f2226; color: #e6e8eb; }
 .codehilite .k, .codehilite .kn, .codehilite .kc, .codehilite .kd { color: #38bdf8 !important; }
 .codehilite .s1, .codehilite .s2, .codehilite .mi, .codehilite .mf { color: #f5b041 !important; }
 a.download {
-  display: inline-block; padding: 8px 18px; border-radius: 6px; font-weight: 600;
+  display: block; width: fit-content; padding: 8px 18px; border-radius: 6px; font-weight: 600;
   background: #38bdf8; color: #15181b !important; text-decoration: none !important;
 }
 a.download:hover { background: #7dd3fc; }
 .priors { border-left: 4px solid #38bdf8; padding: 4px 18px; font-size: 1.1rem; }
+a.back { color: #aab4be !important; text-decoration: none !important; }
+a.back:hover { color: #38bdf8 !important; }
