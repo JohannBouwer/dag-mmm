@@ -1,4 +1,5 @@
 import re
+from itertools import count
 from pathlib import Path
 
 import pynodewidget
@@ -64,6 +65,20 @@ CSS = """
 """
 
 
+def name_problem(name):
+    if not re.fullmatch(r"\w[\w .-]*", name):
+        return f"{name}: use only letters, numbers, spaces, and . - _"
+    if name == "date" or name in FIXED_NAMES.values():
+        return f"{name}: this name is reserved, pick another."
+
+
+def free_spot(taken, columns, top, step):
+    return next(
+        (x, y) for y in count(top, step) for x in columns
+        if all(abs(o["x"] - x) > 170 or abs(o["y"] - y) > 105 for o in taken)
+    )
+
+
 def _cell(name, row, col, component, span=1):
     return GridCell(
         id=name, components=[component],
@@ -126,11 +141,7 @@ class Canvas(NodeFlowWidget):
         nodes = dict(new)
         for key in added:
             others = [n["position"] for k, n in nodes.items() if k != key]
-            spots = ((x, y) for y in range(370, 10000, 110) for x in (0, 300, 600, 900))
-            x, y = next(
-                (x, y) for x, y in spots
-                if all(abs(o["x"] - x) > 170 or abs(o["y"] - y) > 105 for o in others)
-            )
+            x, y = free_spot(others, (0, 300, 600, 900), top=370, step=110)
             nodes[key] = {**nodes[key], "position": {"x": x, "y": y}}
         self.nodes = nodes
 
@@ -148,10 +159,8 @@ def read_dag(state):
         if not name:
             problems.append(f"A {kind} box needs a name.")
             name = f"unnamed {kind}"
-        elif not re.fullmatch(r"\w[\w .-]*", name):
-            problems.append(f"{name}: use only letters, numbers, spaces, and . - _")
-        elif name == "date" or (name in FIXED_NAMES.values() and kind not in FIXED_NAMES):
-            problems.append(f"{name}: this name is reserved, pick another.")
+        elif kind not in FIXED_NAMES and name_problem(name):
+            problems.append(name_problem(name))
         elif name in kinds:
             problems.append(
                 f"Keep only one {name} box." if kind in FIXED_NAMES

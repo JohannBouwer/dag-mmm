@@ -3,10 +3,10 @@ import re
 import anywidget
 import traitlets
 
-from canvas import FIXED_NAMES
-from priors import DEFAULTS, LIMITS, SURENESS
+from canvas import FIXED_NAMES, free_spot, name_problem, read_dag
+from priors import DEFAULTS, LIMITS, SURENESS, with_defaults
 
-LISTS = {"channel": "channels", "mediator": "mediators", "control": "controls"}
+LISTS = {"channels": "channel", "mediators": "mediator", "controls": "control"}
 SEASON = FIXED_NAMES["seasonality"]
 SETTINGS = {
     "channel": {"strength": "strength", "carry-over": "carryover", "saturation": "saturation"},
@@ -34,20 +34,18 @@ Change only what I ask for, and don't make up priors. If my request is unclear, 
 
 
 def _settings(kind, saved):
-    parts = []
+    parts, now = [], with_defaults(saved)
     for label, key in SETTINGS.get(kind, {}).items():
-        value = saved.get(key)
-        value = DEFAULTS[key] if value is None else value
-        sure = saved.get(f"{key}_sure") or DEFAULTS.get(f"{key}_sure")
-        if value != DEFAULTS[key] or sure != DEFAULTS.get(f"{key}_sure"):
-            parts.append(f"{label} = {value:g}" + (f" ({sure.lower()} sure)" if sure else ""))
+        sure = now.get(f"{key}_sure")
+        if now[key] != DEFAULTS[key] or sure != DEFAULTS.get(f"{key}_sure"):
+            parts.append(f"{label} = {now[key]:g}" + (f" ({sure.lower()} sure)" if sure else ""))
     return ", ".join(parts)
 
 
 def to_text(kinds, arrows, waves, priors):
     clean = {n: re.sub(r"[,:>\s]+", " ", n) for n in kinds}
     lines = []
-    for kind, label in LISTS.items():
+    for label, kind in LISTS.items():
         names = [clean[n] for n, k in kinds.items() if k == kind]
         if names:
             lines.append(f"{label}: {', '.join(names)}")
@@ -89,7 +87,6 @@ def _read_settings(name, kind, text):
 def from_text(text):
     kinds, arrows, waves, priors, problems = {}, [], 2, {}, []
     arrow_lines, prior_lines = [], []
-    kind_of = {label: kind for kind, label in LISTS.items()}
     blocks = re.findall(r"^\s*```[^\n]*\n(.*?)^\s*```", text, re.DOTALL | re.MULTILINE)
     text = blocks[-1] if blocks else text
     for line in (raw.strip() for raw in text.splitlines()):
@@ -99,16 +96,14 @@ def from_text(text):
         label = head.lower()
         if "->" in line or "→" in line:
             arrow_lines.append(line)
-        elif colon and label in kind_of:
+        elif colon and label in LISTS:
             for name in filter(None, (n.strip() for n in rest.split(","))):
                 if name in kinds:
                     problems.append(f"{name}: listed twice.")
-                elif not re.fullmatch(r"\w[\w .-]*", name):
-                    problems.append(f"{name}: use only letters, numbers, spaces, and . - _")
-                elif name == "date" or name in FIXED_NAMES.values():
-                    problems.append(f"{name}: this name is reserved, pick another.")
+                elif name_problem(name):
+                    problems.append(name_problem(name))
                 else:
-                    kinds[name] = kind_of[label]
+                    kinds[name] = LISTS[label]
         elif colon and label == SEASON:
             kinds[SEASON] = "seasonality"
             if rest.isdecimal() and 1 <= int(rest) <= 10:
@@ -154,20 +149,16 @@ def from_text(text):
 
 
 def place(kinds, state):
-    names = {}
-    for key, node in state["nodes"].items():
-        name = FIXED_NAMES.get(node["type"]) or state["node_values"].get(key, {}).get("name", "").strip()
-        names[name, node["type"]] = node["position"]
-    boxes = {
-        n: (k, names[n, k]["x"], names[n, k]["y"]) for n, k in kinds.items() if (n, k) in names
+    old_kinds, *_, names = read_dag(state)
+    spots = {
+        name: state["nodes"][key]["position"] for key, name in names.items()
+        if name in kinds and kinds[name] == old_kinds[name]
     }
     for name, kind in kinds.items():
-        if name not in boxes:
-            x, y = COLUMN[kind], 40
-            while any(abs(ox - x) < 200 and abs(oy - y) < 120 for _, ox, oy in boxes.values()):
-                y += 30
-            boxes[name] = (kind, x, y)
-    return {n: boxes[n] for n in kinds}
+        if name not in spots:
+            x, y = free_spot(spots.values(), (COLUMN[kind],), top=40, step=35)
+            spots[name] = {"x": x, "y": y}
+    return {n: (k, spots[n]["x"], spots[n]["y"]) for n, k in kinds.items()}
 
 
 class DagText(anywidget.AnyWidget):

@@ -22,11 +22,10 @@ def _():
     from canvas import Canvas, read_dag, selected_box, standalone
     from dag_text import DagText, ViewSwitch, from_text, place, to_text
     from export import check, export
-    from priors import DEFAULTS, LIMITS, SURENESS, describe, describe_control, to_prior
+    from priors import LIMITS, SURENESS, describe, describe_control, to_prior, with_defaults
 
     return (
         Canvas,
-        DEFAULTS,
         DagText,
         LIMITS,
         SURENESS,
@@ -45,6 +44,7 @@ def _():
         standalone,
         to_prior,
         to_text,
+        with_defaults,
     )
 
 
@@ -107,7 +107,6 @@ def _(canvas, get_selected, selected_box, set_selected):
 
 @app.cell
 def _(
-    DEFAULTS,
     LIMITS,
     SURENESS,
     get_selected,
@@ -115,14 +114,14 @@ def _(
     mo,
     saved_priors,
     set_priors,
+    with_defaults,
 ):
     selected = get_selected()
     prior_form = mo.ui.dictionary({})
     _view = None
     if selected:
         _key, _name, _kind, _direct = selected
-        _saved = saved_priors.get(_key, {})
-        _now = {**DEFAULTS, **{k: v for k, v in _saved.items() if v is not None}}
+        _now = with_defaults(saved_priors.get(_key, {}))
 
         def _save(value):
             saved_priors[_key] = {**saved_priors.get(_key, {}), **value}
@@ -189,8 +188,7 @@ def _(mo):
 def _(DagText, mo):
     text_panel = mo.ui.anywidget(DagText())
     last_sent = {"n": 0}
-    get_result, set_result = mo.state(None)
-    return get_result, last_sent, set_result, text_panel
+    return last_sent, text_panel
 
 
 @app.cell
@@ -224,38 +222,29 @@ def _(
     check,
     export,
     get_priors,
-    get_result,
     read_dag,
-    set_result,
     text_panel,
     to_prior,
     to_text,
 ):
-    _kinds, _arrows, _problems, _waves, _names = read_dag(canvas.value)
+    kinds, _arrows, _problems, _waves, _names = read_dag(canvas.value)
     _saved = {_names[k]: v for k, v in get_priors().items() if k in _names}
-    _text = to_text(_kinds, _arrows, _waves, _saved)
+    _text = to_text(kinds, _arrows, _waves, _saved)
     if _text != text_panel.widget.text:
         text_panel.widget.text = _text
         text_panel.widget.problems = []
-    _problems = _problems + check(_kinds, _arrows)
-    _code = None if _problems else export(_kinds, _arrows, _waves, {n: to_prior(v) for n, v in _saved.items()})
-    _result = (_problems, _code, _kinds)
-    if _result != get_result():
-        set_result(_result)
-    return
+    problems = _problems + check(kinds, _arrows)
+    code = None if problems else export(kinds, _arrows, _waves, {n: to_prior(v) for n, v in _saved.items()})
+    return code, kinds, problems
 
 
 @app.cell
-def _(get_result, html, mo):
-    _view = None
-    if get_result():
-        _problems = get_result()[0]
-        _items = "".join(f"<li>{html.escape(p)}</li>" for p in _problems)
-        _view = mo.Html(
-            f'<div class="problems"><strong>To fix</strong><ul>{_items}</ul></div>' if _problems
-            else '<div class="ready"><strong>Your DAG works.</strong> The download adds data loading and any Mediator class it needs.</div>'
-        )
-    _view
+def _(html, mo, problems):
+    _items = "".join(f"<li>{html.escape(p)}</li>" for p in problems)
+    mo.Html(
+        f'<div class="problems"><strong>To fix</strong><ul>{_items}</ul></div>' if problems
+        else '<div class="ready"><strong>Your DAG works.</strong> The download adds data loading and any Mediator class it needs.</div>'
+    )
     return
 
 
@@ -267,18 +256,17 @@ def _(ViewSwitch, mo):
 
 
 @app.cell
-def _(b64encode, get_result, mediator_source, mo, standalone, view_switch):
+def _(b64encode, code, kinds, mediator_source, mo, standalone, view_switch):
     _view = None
-    if view_switch.value["view"] == "Model code" and get_result():
-        _problems, _code, _kinds = get_result()
-        if _problems:
-            _view = mo.md("The code appears here once the points above are fixed.")
-        else:
-            _file = b64encode(standalone(_code, _kinds, mediator_source).encode()).decode()
+    if view_switch.value["view"] == "Model code":
+        if code:
+            _file = b64encode(standalone(code, kinds, mediator_source).encode()).decode()
             _view = mo.vstack([
                 mo.Html(f'<a class="download" download="mmm.py" href="data:text/x-python;base64,{_file}">Download mmm.py</a>'),
-                mo.md(f"```python\n{_code}\n```"),
+                mo.md(f"```python\n{code}\n```"),
             ])
+        else:
+            _view = mo.md("The code appears here once the points above are fixed.")
     _view
     return
 

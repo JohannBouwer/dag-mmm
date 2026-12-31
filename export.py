@@ -62,7 +62,7 @@ def export(nodes, edges, yearly_seasonality=2, priors=None):
     lines = [
         "from pymc_extras.prior import Prior",
         "from pymc_marketing.mmm import MMM, GeometricAdstock, LogisticSaturation",
-        "from mediator import Mediator", "",
+        *(["from mediator import Mediator"] if mediators else []), "",
         "saturation = LogisticSaturation(", *saturation,
         ")", "mmm = MMM(", '    date_column="date",',
         f"    channel_columns={channels},", f"    control_columns={controls or None},",

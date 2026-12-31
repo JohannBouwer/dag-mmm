@@ -14,8 +14,12 @@ LIMITS = {
 }
 
 
+def with_defaults(settings):
+    return {**DEFAULTS, **{k: v for k, v in settings.items() if v is not None}}
+
+
 def to_prior(settings):
-    s = {**DEFAULTS, **{k: v for k, v in settings.items() if v is not None}}
+    s = with_defaults(settings)
     mean = s["carryover"]
     # Keep both Beta parameters at 1 or more, so the prior never piles up at 0 or 1.
     weight = max(SURENESS[s["carryover_sure"]][0], 1 / min(mean, 1 - mean))
