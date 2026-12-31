@@ -19,10 +19,25 @@ def _():
 
     import marimo as mo
 
-    from canvas import Canvas, read_dag, standalone
+    from canvas import Canvas, read_dag, selected_channel, standalone
     from export import check, export
+    from priors import DEFAULTS, SURENESS, describe, to_prior
 
-    return Canvas, b64encode, check, export, html, mo, read_dag, standalone
+    return (
+        Canvas,
+        DEFAULTS,
+        SURENESS,
+        b64encode,
+        check,
+        describe,
+        export,
+        html,
+        mo,
+        read_dag,
+        selected_channel,
+        standalone,
+        to_prior,
+    )
 
 
 @app.cell
@@ -33,6 +48,7 @@ def _(mo):
     Add boxes from the left and name each one after its column in your data.
     Drag from the dot on a box's right edge to the dot on another box's left edge.
     To delete, click an arrow or box and press Backspace.
+    Click a channel's blue title to set its priors.
     """)
     return
 
@@ -63,6 +79,65 @@ def _(Canvas, mo):
 
 @app.cell
 def _(mo):
+    saved_priors = {}
+    get_priors, set_priors = mo.state({})
+    get_selected, set_selected = mo.state(None)
+    return get_priors, get_selected, saved_priors, set_priors, set_selected
+
+
+@app.cell
+def _(canvas, get_selected, selected_channel, set_selected):
+    _selected = selected_channel(canvas.value)
+    if _selected != get_selected():
+        set_selected(_selected)
+    return
+
+
+@app.cell
+def _(DEFAULTS, SURENESS, get_selected, html, mo, saved_priors, set_priors):
+    selected = get_selected()
+    prior_form = mo.ui.dictionary({})
+    _view = None
+    if selected:
+        _key, _name, _direct = selected
+        _saved = saved_priors.get(_key, {})
+        _now = {**DEFAULTS, **{k: v for k, v in _saved.items() if v is not None}}
+
+        def _save(value):
+            saved_priors[_key] = {**saved_priors.get(_key, {}), **value}
+            set_priors(dict(saved_priors))
+
+        _fields = {
+            "carryover": mo.ui.number(0.05, 0.9, step=0.05, value=_now["carryover"], label="Carry-over: share lasting into the next period (0.05-0.9)"),
+            "carryover_sure": mo.ui.dropdown(list(SURENESS), value=_now["carryover_sure"], label="How sure are you?"),
+            "saturation": mo.ui.number(0.5, 8, step=0.5, value=_now["saturation"], label="Saturation: higher means extra spend stops helping sooner (0.5-8)"),
+            "saturation_sure": mo.ui.dropdown(list(SURENESS), value=_now["saturation_sure"], label="How sure are you?"),
+        }
+        if _direct:
+            _fields["strength"] = mo.ui.number(0.05, 3, step=0.05, value=_now["strength"], label="Strength: how large the direct effect could be (0.05-3)")
+        prior_form = mo.ui.dictionary(_fields, on_change=_save)
+        _strength = (
+            prior_form["strength"] if _direct
+            else mo.md("Strength is fixed near zero, because this channel has no arrow to sales.")
+        )
+        _view = mo.vstack([
+            mo.Html(f'<div class="priors"><strong>Priors for {html.escape(_name)}</strong></div>'),
+            _strength,
+            mo.hstack([prior_form["carryover"], prior_form["carryover_sure"]], justify="start", gap=2),
+            mo.hstack([prior_form["saturation"], prior_form["saturation_sure"]], justify="start", gap=2),
+        ])
+    _view
+    return prior_form, selected
+
+
+@app.cell
+def _(describe, mo, prior_form, selected):
+    mo.md(describe(prior_form.value, selected[2])) if selected else None
+    return
+
+
+@app.cell
+def _(mo):
     _path = mo.notebook_location() / "mediator.py"
     if hasattr(_path, "read_text"):
         mediator_source = _path.read_text(encoding="utf-8")
@@ -79,19 +154,22 @@ def _(
     canvas,
     check,
     export,
+    get_priors,
     html,
     mediator_source,
     mo,
     read_dag,
     standalone,
+    to_prior,
 ):
-    _kinds, _arrows, _problems, _waves = read_dag(canvas.value)
+    _kinds, _arrows, _problems, _waves, _names = read_dag(canvas.value)
     _problems = _problems + check(_kinds, _arrows)
     if _problems:
         _items = "".join(f"<li>{html.escape(p)}</li>" for p in _problems)
         _view = mo.Html(f'<div class="problems"><strong>To fix</strong><ul>{_items}</ul></div>')
     else:
-        _code = export(_kinds, _arrows, _waves)
+        _priors = {_names[k]: to_prior(v) for k, v in get_priors().items() if k in _names}
+        _code = export(_kinds, _arrows, _waves, _priors)
         _file = b64encode(standalone(_code, _kinds, mediator_source).encode()).decode()
         _view = mo.vstack([
             mo.Html('<div class="ready"><strong>Your DAG works.</strong> The download adds data loading and any Mediator class it needs.</div>'),

@@ -23,3 +23,4 @@ a.download {
   background: #38bdf8; color: #15181b !important; text-decoration: none !important;
 }
 a.download:hover { background: #7dd3fc; }
+.priors { border-left: 4px solid #38bdf8; padding: 4px 18px; font-size: 1.1rem; }

@@ -29,22 +29,43 @@ def check(nodes, edges):
     return problems
 
 
-def export(nodes, edges, yearly_seasonality=2):
+def export(nodes, edges, yearly_seasonality=2, priors=None):
     problems = check(nodes, edges)
     if problems:
         raise ValueError("\n".join(problems))
     pick = lambda k: [n for n, v in nodes.items() if v == k]
     channels, controls, mediators = pick("channel"), pick("control"), pick("mediator")
-    direct = [1.0 if (c, "sales") in edges else 0.001 for c in channels]
+    default = {"beta": 1.0, "alpha": (1.0, 3.0), "lam": (3.0, 1.0)}
+    chosen = [{**default, **(priors or {}).get(c, {})} for c in channels]
+    direct = [
+        p["beta"] if (c, "sales") in edges else 0.001 for c, p in zip(channels, chosen)
+    ]
+
+    def per_channel(name, family):
+        if all(p[name] == default[name] for p in chosen):
+            return None
+        a, b = ([p[name][i] for p in chosen] for i in (0, 1))
+        return f'"{name}": Prior("{family}", alpha={a}, beta={b}, dims="channel")'
+
+    lam, alpha = per_channel("lam", "Gamma"), per_channel("alpha", "Beta")
+    beta = f'"beta": Prior("HalfNormal", sigma={direct}, dims="channel")'
+    saturation = (
+        ["    priors={", f"        {beta},", f"        {lam},", "    }"]
+        if lam else [f"    priors={{{beta}}}"]
+    )
+    adstock = (
+        ["    adstock=GeometricAdstock(", "        l_max=4,",
+         f"        priors={{{alpha}}},", "    ),"]
+        if alpha else ["    adstock=GeometricAdstock(l_max=4),"]
+    )
     lines = [
         "from pymc_extras.prior import Prior",
         "from pymc_marketing.mmm import MMM, GeometricAdstock, LogisticSaturation",
         "from mediator import Mediator", "",
-        "saturation = LogisticSaturation(",
-        f'    priors={{"beta": Prior("HalfNormal", sigma={direct}, dims="channel")}}',
+        "saturation = LogisticSaturation(", *saturation,
         ")", "mmm = MMM(", '    date_column="date",',
         f"    channel_columns={channels},", f"    control_columns={controls or None},",
-        '    target_column="sales",', "    adstock=GeometricAdstock(l_max=4),",
+        '    target_column="sales",', *adstock,
         "    saturation=saturation,",
     ]
     if "seasonality" in nodes.values():

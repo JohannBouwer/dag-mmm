@@ -1,0 +1,42 @@
+import math
+import random
+
+SURENESS = {"Not very": (4, 3), "Fairly": (10, 10), "Very": (30, 30)}
+DEFAULTS = {
+    "strength": 1.0,
+    "carryover": 0.25, "carryover_sure": "Not very",
+    "saturation": 3.0, "saturation_sure": "Not very",
+}
+
+
+def to_prior(settings):
+    s = {**DEFAULTS, **{k: v for k, v in settings.items() if v is not None}}
+    mean = s["carryover"]
+    # Keep both Beta parameters at 1 or more, so the prior never piles up at 0 or 1.
+    weight = max(SURENESS[s["carryover_sure"]][0], 1 / min(mean, 1 - mean))
+    shape = SURENESS[s["saturation_sure"]][1]
+    return {
+        "beta": round(float(s["strength"]), 3),
+        "alpha": (round(mean * weight, 3), round((1 - mean) * weight, 3)),
+        "lam": (float(shape), round(shape / s["saturation"], 3)),
+    }
+
+
+def describe(settings, direct):
+    prior, rng = to_prior(settings), random.Random(0)
+
+    def span(draw):
+        draws = sorted(draw() for _ in range(4000))
+        return draws[200], draws[3800]
+
+    a, b = prior["alpha"]
+    shape, rate = prior["lam"]
+    lines = []
+    if direct:
+        low, high = span(lambda: abs(rng.gauss(0, prior["beta"])))
+        lines.append(f"**Strength:** at full saturation, the direct effect is between {low:.0%} and {high:.0%} of your highest sales.")
+    low, high = span(lambda: rng.betavariate(a, b))
+    lines.append(f"**Carry-over:** {low:.0%} to {high:.0%} of the effect lasts into the next period.")
+    low, high = span(lambda: math.tanh(rng.gammavariate(shape, 1 / rate) / 2))
+    lines.append(f"**Saturation:** at your highest spend, the channel reaches {low:.0%} to {high:.0%} of its maximum effect.")
+    return "What these priors say, with 90% probability:\n\n" + "\n".join(f"- {line}" for line in lines)
