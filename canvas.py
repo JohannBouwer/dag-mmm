@@ -170,13 +170,16 @@ def read_dag(state):
     return kinds, arrows, problems, waves, names
 
 
-def selected_channel(state):
+def selected_box(state):
     picked = [key for key, node in state["nodes"].items() if node.get("selected")]
-    if len(picked) != 1 or state["nodes"][picked[0]]["type"] != "channel":
+    if len(picked) != 1:
+        return None
+    kind = state["nodes"][picked[0]]["type"]
+    if kind not in ("channel", "control"):
         return None
     kinds, arrows, *_, names = read_dag(state)
     name = names[picked[0]]
-    return picked[0], name, any(a == name and kinds[b] == "sales" for a, b in arrows)
+    return picked[0], name, kind, any(a == name and kinds[b] == "sales" for a, b in arrows)
 
 
 def standalone(code, kinds, mediator_source):

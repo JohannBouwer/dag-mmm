@@ -19,9 +19,9 @@ def _():
 
     import marimo as mo
 
-    from canvas import Canvas, read_dag, selected_channel, standalone
+    from canvas import Canvas, read_dag, selected_box, standalone
     from export import check, export
-    from priors import DEFAULTS, SURENESS, describe, to_prior
+    from priors import DEFAULTS, SURENESS, describe, describe_control, to_prior
 
     return (
         Canvas,
@@ -30,11 +30,12 @@ def _():
         b64encode,
         check,
         describe,
+        describe_control,
         export,
         html,
         mo,
         read_dag,
-        selected_channel,
+        selected_box,
         standalone,
         to_prior,
     )
@@ -48,7 +49,7 @@ def _(mo):
     Add boxes from the left and name each one after its column in your data.
     Drag from the dot on a box's right edge to the dot on another box's left edge.
     To delete, click an arrow or box and press Backspace.
-    Click a channel's blue title to set its priors.
+    Click the title of a channel or control to set its priors.
     """)
     return
 
@@ -86,8 +87,8 @@ def _(mo):
 
 
 @app.cell
-def _(canvas, get_selected, selected_channel, set_selected):
-    _selected = selected_channel(canvas.value)
+def _(canvas, get_selected, selected_box, set_selected):
+    _selected = selected_box(canvas.value)
     if _selected != get_selected():
         set_selected(_selected)
     return
@@ -99,7 +100,7 @@ def _(DEFAULTS, SURENESS, get_selected, html, mo, saved_priors, set_priors):
     prior_form = mo.ui.dictionary({})
     _view = None
     if selected:
-        _key, _name, _direct = selected
+        _key, _name, _kind, _direct = selected
         _saved = saved_priors.get(_key, {})
         _now = {**DEFAULTS, **{k: v for k, v in _saved.items() if v is not None}}
 
@@ -107,32 +108,48 @@ def _(DEFAULTS, SURENESS, get_selected, html, mo, saved_priors, set_priors):
             saved_priors[_key] = {**saved_priors.get(_key, {}), **value}
             set_priors(dict(saved_priors))
 
-        _fields = {
-            "carryover": mo.ui.number(0.05, 0.9, step=0.05, value=_now["carryover"], label="Carry-over: share lasting into the next period (0.05-0.9)"),
-            "carryover_sure": mo.ui.dropdown(list(SURENESS), value=_now["carryover_sure"], label="How sure are you?"),
-            "saturation": mo.ui.number(0.5, 8, step=0.5, value=_now["saturation"], label="Saturation: higher means extra spend stops helping sooner (0.5-8)"),
-            "saturation_sure": mo.ui.dropdown(list(SURENESS), value=_now["saturation_sure"], label="How sure are you?"),
-        }
-        if _direct:
-            _fields["strength"] = mo.ui.number(0.05, 3, step=0.05, value=_now["strength"], label="Strength: how large the direct effect could be (0.05-3)")
-        prior_form = mo.ui.dictionary(_fields, on_change=_save)
-        _strength = (
-            prior_form["strength"] if _direct
-            else mo.md("Strength is fixed near zero, because this channel has no arrow to sales.")
-        )
-        _view = mo.vstack([
-            mo.Html(f'<div class="priors"><strong>Priors for {html.escape(_name)}</strong></div>'),
-            _strength,
-            mo.hstack([prior_form["carryover"], prior_form["carryover_sure"]], justify="start", gap=2),
-            mo.hstack([prior_form["saturation"], prior_form["saturation_sure"]], justify="start", gap=2),
-        ])
+        _title = mo.Html(f'<div class="priors"><strong>Priors for {html.escape(_name)}</strong></div>')
+        if _kind == "control":
+            prior_form = mo.ui.dictionary(
+                {
+                    "effect": mo.ui.number(-1000, 1000, step=0.01, value=_now["effect"], label="Expected effect of a 1-unit increase, in % of your highest sales"),
+                    "effect_spread": mo.ui.number(0.01, 1000, step=0.01, value=_now["effect_spread"], label="Give or take, in % (one standard deviation)"),
+                },
+                on_change=_save,
+            )
+            _view = mo.vstack([_title, prior_form["effect"], prior_form["effect_spread"]])
+        else:
+            _fields = {
+                "carryover": mo.ui.number(0.05, 0.9, step=0.05, value=_now["carryover"], label="Carry-over: share lasting into the next period (0.05-0.9)"),
+                "carryover_sure": mo.ui.dropdown(list(SURENESS), value=_now["carryover_sure"], label="How sure are you?"),
+                "saturation": mo.ui.number(0.5, 8, step=0.5, value=_now["saturation"], label="Saturation: higher means extra spend stops helping sooner (0.5-8)"),
+                "saturation_sure": mo.ui.dropdown(list(SURENESS), value=_now["saturation_sure"], label="How sure are you?"),
+            }
+            if _direct:
+                _fields["strength"] = mo.ui.number(0.05, 3, step=0.05, value=_now["strength"], label="Strength: how large the direct effect could be (0.05-3)")
+            prior_form = mo.ui.dictionary(_fields, on_change=_save)
+            _strength = (
+                prior_form["strength"] if _direct
+                else mo.md("Strength is fixed near zero, because this channel has no arrow to sales.")
+            )
+            _view = mo.vstack([
+                _title,
+                _strength,
+                mo.hstack([prior_form["carryover"], prior_form["carryover_sure"]], justify="start", gap=2),
+                mo.hstack([prior_form["saturation"], prior_form["saturation_sure"]], justify="start", gap=2),
+            ])
     _view
     return prior_form, selected
 
 
 @app.cell
-def _(describe, mo, prior_form, selected):
-    mo.md(describe(prior_form.value, selected[2])) if selected else None
+def _(describe, describe_control, mo, prior_form, selected):
+    _text = None
+    if selected and selected[2] == "control":
+        _text = mo.md(describe_control(prior_form.value, selected[1]))
+    elif selected:
+        _text = mo.md(describe(prior_form.value, selected[3]))
+    _text
     return
 
 

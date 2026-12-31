@@ -36,6 +36,7 @@ def export(nodes, edges, yearly_seasonality=2, priors=None):
     pick = lambda k: [n for n, v in nodes.items() if v == k]
     channels, controls, mediators = pick("channel"), pick("control"), pick("mediator")
     default = {"beta": 1.0, "alpha": (1.0, 3.0), "lam": (3.0, 1.0)}
+    gammas = [(priors or {}).get(c, {}).get("gamma", (0.0, 2.0)) for c in controls]
     chosen = [{**default, **(priors or {}).get(c, {})} for c in channels]
     direct = [
         p["beta"] if (c, "sales") in edges else 0.001 for c, p in zip(channels, chosen)
@@ -70,6 +71,13 @@ def export(nodes, edges, yearly_seasonality=2, priors=None):
     ]
     if "seasonality" in nodes.values():
         lines.append(f"    yearly_seasonality={yearly_seasonality},")
+    if any(g != (0.0, 2.0) for g in gammas):
+        mu, sigma = ([g[i] for g in gammas] for i in (0, 1))
+        lines += [
+            "    model_config={",
+            f'        "gamma_control": Prior("Normal", mu={mu}, sigma={sigma}, dims="control"),',
+            "    },",
+        ]
     lines.append(")")
     for m in mediators:
         parents = [a for a, b in edges if b == m]

@@ -6,6 +6,7 @@ DEFAULTS = {
     "strength": 1.0,
     "carryover": 0.25, "carryover_sure": "Not very",
     "saturation": 3.0, "saturation_sure": "Not very",
+    "effect": 0.0, "effect_spread": 200.0,
 }
 
 
@@ -19,7 +20,17 @@ def to_prior(settings):
         "beta": round(float(s["strength"]), 3),
         "alpha": (round(mean * weight, 3), round((1 - mean) * weight, 3)),
         "lam": (float(shape), round(shape / s["saturation"], 3)),
+        "gamma": (round(s["effect"] / 100, 6), round(s["effect_spread"] / 100, 6)),
     }
+
+
+def describe_control(settings, name):
+    mean, spread = to_prior(settings)["gamma"]
+    low, high = (100 * (mean + z * spread) for z in (-1.645, 1.645))
+    return (
+        "What this prior says, with 90% probability:\n\n"
+        f"- When {name} goes up by 1, sales change by {low:+.4g}% to {high:+.4g}% of your highest sales."
+    )
 
 
 def describe(settings, direct):
