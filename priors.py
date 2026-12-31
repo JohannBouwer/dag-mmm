@@ -8,6 +8,10 @@ DEFAULTS = {
     "saturation": 3.0, "saturation_sure": "Not very",
     "effect": 0.0, "effect_spread": 200.0,
 }
+LIMITS = {
+    "strength": (0.05, 3), "carryover": (0.05, 0.9), "saturation": (0.5, 8),
+    "effect": (-1000, 1000), "effect_spread": (0.01, 1000),
+}
 
 
 def to_prior(settings):

@@ -93,7 +93,7 @@ def _box(kind):
 class Canvas(NodeFlowWidget):
     _css = BASE_CSS.read_text(encoding="utf-8") + CSS
 
-    def __init__(self, boxes, arrows, **kwargs):
+    def __init__(self, boxes, arrows, waves=2, **kwargs):
         super().__init__(**kwargs)
         for kind in COLORS:
             self.add_node_type(type_name=kind, label=kind, grid_layout=_box(kind))
@@ -104,7 +104,7 @@ class Canvas(NodeFlowWidget):
             for name, (kind, x, y) in boxes.items()
         }
         self.node_values = {
-            name: {"waves": 2} if kind == "seasonality" else {"name": name}
+            name: {"waves": waves} if kind == "seasonality" else {"name": name}
             for name, (kind, _, _) in boxes.items() if kind != "sales"
         }
         self.edges = [
