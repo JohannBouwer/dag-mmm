@@ -32,16 +32,16 @@ def to_prior(settings):
     }
 
 
-def describe_control(settings, name):
+def describe_control(settings, name, target):
     mean, spread = to_prior(settings)["gamma"]
     low, high = (100 * (mean + z * spread) for z in (-1.645, 1.645))
     return (
         "What this prior says, with 90% probability:\n\n"
-        f"- When {name} goes up by 1, sales change by {low:+.4g}% to {high:+.4g}% of your highest sales."
+        f"- When {name} goes up by 1, the change in {target} is {low:+.4g}% to {high:+.4g}% of your highest {target}."
     )
 
 
-def describe(settings, direct):
+def describe(settings, direct, target):
     prior, rng = to_prior(settings), random.Random(0)
 
     def span(draw):
@@ -53,7 +53,7 @@ def describe(settings, direct):
     lines = []
     if direct:
         low, high = span(lambda: abs(rng.gauss(0, prior["beta"])))
-        lines.append(f"**Strength:** at full saturation, the direct effect is between {low:.0%} and {high:.0%} of your highest sales.")
+        lines.append(f"**Strength:** at full saturation, the direct effect is between {low:.0%} and {high:.0%} of your highest {target}.")
     low, high = span(lambda: rng.betavariate(a, b))
     lines.append(f"**Carry-over:** {low:.0%} to {high:.0%} of the effect lasts into the next period.")
     low, high = span(lambda: math.tanh(rng.gammavariate(shape, 1 / rate) / 2))

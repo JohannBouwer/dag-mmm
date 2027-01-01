@@ -122,7 +122,7 @@ def _(
     prior_form = mo.ui.dictionary({})
     _view = None
     if selected:
-        _key, _name, _kind, _direct = selected
+        _key, _name, _kind, _direct, _target = selected
         _now = with_defaults(saved_priors.get(_key, {}))
 
         def _save(value):
@@ -133,7 +133,7 @@ def _(
         if _kind == "control":
             prior_form = mo.ui.dictionary(
                 {
-                    "effect": mo.ui.number(*LIMITS["effect"], step=0.01, value=_now["effect"], label="Expected effect of a 1-unit increase, in % of your highest sales"),
+                    "effect": mo.ui.number(*LIMITS["effect"], step=0.01, value=_now["effect"], label=f"Expected effect of a 1-unit increase, in % of your highest {_target}"),
                     "effect_spread": mo.ui.number(*LIMITS["effect_spread"], step=0.01, value=_now["effect_spread"], label="Give or take, in % (one standard deviation)"),
                 },
                 on_change=_save,
@@ -151,7 +151,7 @@ def _(
             prior_form = mo.ui.dictionary(_fields, on_change=_save)
             _strength = (
                 prior_form["strength"] if _direct
-                else mo.md("Strength is fixed near zero, because this channel has no arrow to sales.")
+                else mo.md(f"Strength is fixed near zero, because this channel has no arrow to {_target}.")
             )
             _view = mo.vstack([
                 _title,
@@ -167,9 +167,9 @@ def _(
 def _(describe, describe_control, mo, prior_form, selected):
     _text = None
     if selected and selected[2] == "control":
-        _text = mo.md(describe_control(prior_form.value, selected[1]))
+        _text = mo.md(describe_control(prior_form.value, selected[1], selected[4]))
     elif selected:
-        _text = mo.md(describe(prior_form.value, selected[3]))
+        _text = mo.md(describe(prior_form.value, selected[3], selected[4]))
     _text
     return
 

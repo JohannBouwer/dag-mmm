@@ -4,9 +4,10 @@ import anywidget
 import traitlets
 
 from canvas import FIXED_NAMES, free_spot, name_problem, read_dag
+from export import word
 from priors import DEFAULTS, LIMITS, SURENESS, with_defaults
 
-LISTS = {"channels": "channel", "mediators": "mediator", "controls": "control"}
+LISTS = {"target": "sales", "channels": "channel", "mediators": "mediator", "controls": "control"}
 SEASON = FIXED_NAMES["seasonality"]
 SETTINGS = {
     "channel": {"strength": "strength", "carry-over": "carryover", "saturation": "saturation"},
@@ -14,19 +15,20 @@ SETTINGS = {
 }
 COLUMN = {"seasonality": 0, "channel": 300, "mediator": 600, "control": 600, "sales": 900}
 AI_NOTE = f"""\
-Help me edit the marketing DAG below. It becomes a marketing mix model of sales.
+Help me edit the marketing DAG below. It becomes a marketing mix model of the target, such as sales or revenue.
 
 Format:
+- "target:" names the one column the model explains.
 - "channels:", "mediators:" and "controls:" list the boxes, separated by commas. Each name is a column in my data, so keep names I already have. Use only letters, numbers, spaces, and . - _
 - "{SEASON}: 2" adds yearly seasonality. The number is its detail, 1 to 10. Leave the line out for none.
-- "a -> b" is an arrow, one per line. "sales" always exists, so don't list it.
+- "a -> b" is an arrow, one per line.
 - "priors for NAME:" is optional. Leave it out to use the defaults.
   - Channels: strength (0.05 to 3), carry-over (0.05 to 0.9), saturation (0.5 to 8). Carry-over and saturation can end in (not very sure), (fairly sure) or (very sure). Example: priors for tv: strength = 0.5, carry-over = 0.6 (very sure), saturation = 1.5
-  - Controls: effect and give or take, both in % of my highest sales for a 1-unit increase. Example: priors for price: effect = -5, give or take = 2
+  - Controls: effect and give or take, both in % of the highest target value for a 1-unit increase. Example: priors for price: effect = -5, give or take = 2
 
 Rules:
-- Channels point to mediators or sales. Mediators point only to sales, and need a channel pointing to them.
-- Controls and {SEASON} point to sales. They can also point to channels they drive, but only if they point to sales too.
+- Channels point to mediators or the target. Mediators point only to the target, and need a channel pointing to them.
+- Controls and {SEASON} point to the target. They can also point to channels they drive, but only if they point to the target too.
 - No loops, and no unconnected boxes.
 
 Change only what I ask for, and don't make up priors. If my request is unclear, ask me first. Otherwise reply with the complete DAG in one code block, in the same format.
@@ -116,7 +118,13 @@ def from_text(text):
             problems.append(f'Can\'t read this line: "{line[:80]}"')
     if not kinds and not problems:
         problems.append("There is no DAG in this text.")
-    kinds["sales"] = "sales"
+    targets = [n for n, k in kinds.items() if k == "sales"]
+    if len(targets) > 1:
+        problems.append(f"Keep only one target: {', '.join(targets)}.")
+    elif not targets and "sales" in kinds:
+        problems.append('Add a line with the target, like "target: revenue".')
+    elif not targets:
+        kinds["sales"] = "sales"
     if problems:
         return kinds, arrows, waves, priors, problems
 
@@ -130,7 +138,7 @@ def from_text(text):
         for a, b in zip(steps, steps[1:]):
             # These boxes have no dot on that side, so the canvas couldn't show the arrow.
             if kinds[a] == "sales" or kinds[b] in ("control", "seasonality"):
-                problems.append(f"{a} -> {b}: a {kinds[a]} can't point to a {kinds[b]}.")
+                problems.append(f"{a} -> {b}: a {word(kinds[a])} can't point to a {word(kinds[b])}.")
             elif (a, b) not in arrows:
                 arrows.append((a, b))
     for name, rest in prior_lines:
@@ -143,7 +151,7 @@ def from_text(text):
             problems += found
     for name in dict.fromkeys(missing):
         problems.append(
-            f"{name}: used, but not listed as a channel, mediator or control." if name else "An arrow is missing a name."
+            f"{name}: used, but not listed as a target, channel, mediator or control." if name else "An arrow is missing a name."
         )
     return kinds, arrows, waves, priors, problems
 
@@ -154,6 +162,10 @@ def place(kinds, state):
         name: state["nodes"][key]["position"] for key, name in names.items()
         if name in kinds and kinds[name] == old_kinds[name]
     }
+    target = next(n for n, k in kinds.items() if k == "sales")
+    for key, name in names.items():
+        if old_kinds[name] == "sales":
+            spots.setdefault(target, state["nodes"][key]["position"])
     for name, kind in kinds.items():
         if name not in spots:
             x, y = free_spot(spots.values(), (COLUMN[kind],), top=40, step=35)

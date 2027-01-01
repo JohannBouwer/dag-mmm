@@ -10,11 +10,13 @@ from pynodewidget.models import (
     TextField,
 )
 
+from export import word
+
 COLORS = {
     "channel": "#38bdf8", "mediator": "#f5b041",
     "control": "#98a2ad", "seasonality": "#a5dcf7", "sales": "#e6e8eb",
 }
-FIXED_NAMES = {"sales": "sales", "seasonality": "yearly seasonality"}
+FIXED_NAMES = {"seasonality": "yearly seasonality"}
 LINE = "#aab4be"
 ARROW = {
     "markerEnd": {"type": "arrowclosed", "color": LINE, "width": 16, "height": 16},
@@ -88,17 +90,17 @@ def _cell(name, row, col, component, span=1):
 
 
 def _box(kind):
-    title = HeaderComponent(id="title", label=FIXED_NAMES.get(kind, kind), bgColor=COLORS[kind], textColor="#15181b")
+    title = HeaderComponent(id="title", label=FIXED_NAMES.get(kind, word(kind)), bgColor=COLORS[kind], textColor="#15181b")
     cells = [_cell("top", 1, 1, title, span=3)]
     if kind not in ("control", "seasonality"):
         cells.append(_cell("left", 2, 1, BaseHandle(id="in", handle_type="input")))
+    field = (
+        NumberField(id="waves", label="Detail (1-10)", value=2, min=1, max=10)
+        if kind == "seasonality"
+        else TextField(id="name", label="Column name", value="")
+    )
+    cells.append(_cell("field", 2, 2, field))
     if kind != "sales":
-        field = (
-            NumberField(id="waves", label="Detail (1-10)", value=2, min=1, max=10)
-            if kind == "seasonality"
-            else TextField(id="name", label="Column name", value="")
-        )
-        cells.append(_cell("field", 2, 2, field))
         cells.append(_cell("right", 2, 3, BaseHandle(id="out", handle_type="output")))
     return create_custom_grid(
         rows=["auto", "auto"], columns=["20px", "1fr", "20px"], cells=cells
@@ -111,7 +113,7 @@ class Canvas(NodeFlowWidget):
     def __init__(self, boxes, arrows, waves=2, **kwargs):
         super().__init__(**kwargs)
         for kind in COLORS:
-            self.add_node_type(type_name=kind, label=kind, grid_layout=_box(kind))
+            self.add_node_type(type_name=kind, label=word(kind), grid_layout=_box(kind))
         self.observe(self._style_arrows, names="edges")
         self.observe(self._place_new_box, names="nodes")
         self.nodes = {
@@ -120,7 +122,7 @@ class Canvas(NodeFlowWidget):
         }
         self.node_values = {
             name: {"waves": waves} if kind == "seasonality" else {"name": name}
-            for name, (kind, _, _) in boxes.items() if kind != "sales"
+            for name, (kind, _, _) in boxes.items()
         }
         self.edges = [
             {"id": f"{a}-{b}", "source": a, "target": b,
@@ -157,21 +159,21 @@ def read_dag(state):
             if waves not in range(1, 11):
                 problems.append(f"{name}: detail must be a whole number from 1 to 10.")
         if not name:
-            problems.append(f"A {kind} box needs a name.")
-            name = f"unnamed {kind}"
+            problems.append(f"A {word(kind)} box needs a name.")
+            name = f"unnamed {word(kind)}"
         elif kind not in FIXED_NAMES and name_problem(name):
             problems.append(name_problem(name))
-        elif name in kinds:
-            problems.append(
-                f"Keep only one {name} box." if kind in FIXED_NAMES
-                else f"{name}: two boxes share this name."
-            )
+        elif name in kinds and kind not in FIXED_NAMES:
+            problems.append(f"{name}: two boxes share this name.")
         label, n = name, 2
         while label in kinds:
             label, n = f"{name} ({n})", n + 1
         names[key], kinds[label] = label, kind
+    for kind in ("sales", "seasonality"):
+        if list(kinds.values()).count(kind) > 1:
+            problems.append(f"Keep only one {FIXED_NAMES.get(kind, word(kind))} box.")
     if "sales" not in kinds.values():
-        problems.append("Add a sales box.")
+        problems.append("Add a target box.")
     arrows = [
         (names[e["source"]], names[e["target"]])
         for e in state["edges"] if e["source"] in names and e["target"] in names
@@ -188,7 +190,8 @@ def selected_box(state):
         return None
     kinds, arrows, *_, names = read_dag(state)
     name = names[picked[0]]
-    return picked[0], name, kind, any(a == name and kinds[b] == "sales" for a, b in arrows)
+    target = next((n for n, k in kinds.items() if k == "sales"), "sales")
+    return picked[0], name, kind, (name, target) in arrows, target
 
 
 def standalone(code, kinds, mediator_source):
